@@ -281,42 +281,71 @@ def test_cli_validate_exit_zero() -> None:
     assert "validation passed" in res.output
 
 
-def _spec_with_tool(tmp_path: Path, tool_source: str) -> str:
+def _spec_with_tool(tmp_path: Path, tool_source: str, *, yaml_tool: str = "lookup:") -> str:
     tools = tmp_path / "plugins" / "tools"
     tools.mkdir(parents=True)
     (tools / "lookup.py").write_text(tool_source, encoding="utf-8")
     return _write(
         tmp_path,
-        "system: {name: t}\ntools: {lookup: {description: Look things up.}}\n"
+        f"system: {{name: t}}\ntools:\n  {yaml_tool}\n"
         "agents: {a: {description: d, tools: [lookup]}}\ngraph: {a: }\n",
     )
 
 
-def test_undescribed_tool_parameter_warns_but_passes(tmp_path: Path) -> None:
-    spec = _spec_with_tool(tmp_path, "def lookup(query: str) -> str:\n    return query\n")
+_DESCRIBED_TOOL = (
+    "from typing import Annotated\n\n"
+    "def lookup(query: Annotated[str, 'What to look up.']) -> str:\n"
+    '    """Look things up in the knowledge base."""\n'
+    "    return query\n"
+)
+
+
+def test_fully_described_tool_passes_without_warnings(tmp_path: Path) -> None:
+    spec = _spec_with_tool(tmp_path, _DESCRIBED_TOOL)
 
     result = validate_spec(spec)
     res = CliRunner().invoke(cli, ["--log-level", "WARNING", "validate", spec])
 
     assert result.ok, result.errors
-    assert result.warnings == ['tool "lookup": parameter "query" is missing a description']
+    assert result.warnings == []
     assert res.exit_code == 0
-    assert 'warnings:\n  ! tool "lookup": parameter "query"' in res.output
-    assert "validation passed" in res.output
+    assert "warnings:" not in res.output
 
 
-def test_described_tool_parameter_has_no_warnings(tmp_path: Path) -> None:
+def test_missing_tool_metadata_fails_validation(tmp_path: Path) -> None:
+    spec = _spec_with_tool(tmp_path, "def lookup(query: str) -> str:\n    return query\n")
+
+    result = validate_spec(spec)
+    res = CliRunner().invoke(cli, ["--log-level", "WARNING", "validate", spec])
+
+    assert not result.ok
+    assert result.errors == [
+        'Tool validation failed for "lookup":\n'
+        "    - Tool description is missing. Add a docstring to lookup() saying what the "
+        "tool does and when to use it.\n"
+        '    - Parameter "query" is missing a description. '
+        'Annotate it as query: Annotated[<type>, "<what to pass>"].'
+    ]
+    assert res.exit_code != 0
+    assert 'Validation failed:\n  ✗ Tool validation failed for "lookup":\n    - Tool' in (
+        res.output
+    )
+
+
+def test_blank_tool_metadata_fails_validation(tmp_path: Path) -> None:
     spec = _spec_with_tool(
         tmp_path,
         "from typing import Annotated\n\n"
-        "def lookup(query: Annotated[str, 'What to look up.']) -> str:\n    return query\n",
+        "def lookup(query: Annotated[str, '  ']) -> str:\n"
+        '    """  """\n'
+        "    return query\n",
     )
 
     result = validate_spec(spec)
 
-    assert result.ok, result.errors
-    assert result.warnings == []
-    assert "warnings:" not in CliRunner().invoke(cli, ["validate", spec]).output
+    assert not result.ok
+    assert "Tool description is empty" in result.errors[0]
+    assert 'Parameter "query" has an empty description.' in result.errors[0]
 
 
 def test_runtime_injected_parameter_is_not_reported(tmp_path: Path) -> None:
@@ -326,17 +355,51 @@ def test_runtime_injected_parameter_is_not_reported(tmp_path: Path) -> None:
         "from typing import Annotated\n"
         "from langchain_core.runnables import RunnableConfig\n\n"
         "def lookup(query: Annotated[str, 'What to look up.'], config: RunnableConfig) -> str:\n"
+        '    """Look things up."""\n'
         "    return query\n",
     )
 
     result = validate_spec(spec)
 
     assert result.ok, result.errors
-    assert result.warnings == []
+
+
+def test_yaml_tool_description_is_deprecated_but_still_passes(tmp_path: Path) -> None:
+    spec = _spec_with_tool(
+        tmp_path, _DESCRIBED_TOOL, yaml_tool="lookup: {description: Look things up.}"
+    )
+
+    result = validate_spec(spec)
+    res = CliRunner().invoke(cli, ["--log-level", "WARNING", "validate", spec])
+
+    assert result.ok, result.errors
+    assert result.warnings == [
+        "tools.lookup.description is deprecated: the tool's docstring is its description. "
+        "Move the text into the docstring of lookup() in plugins/tools/lookup.py and "
+        "remove it from the YAML."
+    ]
+    assert res.exit_code == 0
+    assert "warnings:\n  ! tools.lookup.description is deprecated" in res.output
+
+
+def test_yaml_tool_description_does_not_replace_a_missing_docstring(tmp_path: Path) -> None:
+    spec = _spec_with_tool(
+        tmp_path,
+        "from typing import Annotated\n\n"
+        "def lookup(query: Annotated[str, 'What to look up.']) -> str:\n    return query\n",
+        yaml_tool="lookup: {description: Look things up.}",
+    )
+
+    result = validate_spec(spec)
+
+    assert not result.ok
+    assert "Tool description is missing" in result.errors[0]
 
 
 def test_warnings_are_shown_alongside_errors(tmp_path: Path) -> None:
-    spec = _spec_with_tool(tmp_path, "def lookup(query: str) -> str:\n    return query\n")
+    spec = _spec_with_tool(
+        tmp_path, _DESCRIBED_TOOL, yaml_tool="lookup: {description: Look things up.}"
+    )
     # Break the spec so validation fails for an unrelated reason.
     Path(spec).write_text(
         Path(spec).read_text(encoding="utf-8") + "plugins: {import_roots: [missing_dir]}\n",
@@ -347,7 +410,7 @@ def test_warnings_are_shown_alongside_errors(tmp_path: Path) -> None:
 
     assert res.exit_code != 0
     assert "Validation failed" in res.output
-    assert 'parameter "query" is missing a description' in res.output
+    assert "tools.lookup.description is deprecated" in res.output
 
 
 def test_cli_validate_exit_nonzero_on_failure(tmp_path: Path) -> None:

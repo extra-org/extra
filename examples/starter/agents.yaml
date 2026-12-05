@@ -27,10 +27,10 @@ mcps:
 
 tools:
   # Python running in-process, for what an MCP would be overkill for: calling
-  # your own service, writing to a queue, hitting a database. The description is
-  # what the model reads when deciding to call it, so write it for the model.
+  # your own service, writing to a queue, hitting a database. What the model reads
+  # lives in plugins/tools/block_card.py: the docstring describes the tool and
+  # each parameter's Annotated text describes that parameter.
   block_card:
-    description: Block a bank card and issue a replacement. Needs the last four digits.
 
 # Injected into prompts as {{name}}. Implemented in plugins/resolvers/.
 resolvers:

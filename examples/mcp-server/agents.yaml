@@ -15,8 +15,7 @@ execution:
   allow_duplicate_tool_calls: false
 
 tools:
-  echo:
-    description: Echoes the input back. Useful for verifying the MCP wiring.
+  echo:  # described by its docstring in plugins/tools/echo.py
 
 plugins:
   import_roots: ["."]

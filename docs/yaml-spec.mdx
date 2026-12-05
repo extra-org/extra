@@ -133,39 +133,42 @@ Nested fallbacks (a fallback model configured under another fallback model) are 
 
 ## `tools`
 
-A tool is a Python function an agent can choose to call. You describe what it does; Extra generates the stub; you write the logic.
+A tool is a Python function an agent can choose to call. You declare it by id; Extra generates the stub; you write the logic and its descriptions.
 
 ```yaml
 tools:
   get_order_status:
-    description: "Get the current status and tracking info for an order by order ID."
-
   cancel_order:
-    description: "Cancel an order that hasn't shipped. Requires order ID and reason."
-
   create_return_request:
-    description: "Open a return request for a delivered order. Requires order ID and reason."
 ```
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `description` | Yes | What the model reads to decide whether to call this tool. |
+| `description` | No | **Deprecated.** Write the description as the function's docstring instead. Used only when the function has no docstring; `validate` warns while it is set. |
 
-<Tip>
-  The description is the model's *only* signal for choosing a tool. Write it like you're briefing a new team member — clear inputs, clear purpose. "Get order status by order ID" beats "order_status_getter" every time.
-</Tip>
-
-`generate` creates one stub file per tool (see [Quickstart](/docs/quickstart)). You fill in the real implementation:
+`generate` creates one stub file per tool (see [Quickstart](/docs/quickstart)). You fill in the real implementation. The docstring is the tool description the model reads, and each `Annotated` string describes a parameter; `validate` fails if either is missing:
 
 ```python plugins/tools/get_order_status.py
-def get_order_status(order_id: str) -> dict:
-    """Get the current status and tracking info for an order by order ID."""
+from typing import Annotated
+
+
+def get_order_status(
+    order_id: Annotated[str, "The order ID from the confirmation email, e.g. ORD-1042"],
+) -> dict:
+    """Get the current status and tracking info for an order.
+
+    Use when the customer asks where their order is or when it will arrive.
+    """
     return {
         "status": "shipped",
         "tracking_number": "1Z999AA10123456784",
         "estimated_delivery": "2026-07-05",
     }
 ```
+
+<Tip>
+  The docstring and parameter descriptions are the model's *only* signal for choosing a tool and filling in its arguments. Write them like you're briefing a new team member — clear inputs, clear purpose. "Get order status by order ID" beats "order_status_getter" every time.
+</Tip>
 
 Give an agent access by adding the tool id to its `tools` list — see [`agents`](#agents) below.
 
@@ -525,8 +528,7 @@ mcps:
     url: "https://catalog.acme.com/mcp"
 
 tools:
-  create_return:
-    description: "Open a return request for a delivered order by order ID and reason."
+  create_return:    # described by its docstring in plugins/tools/create_return.py
 
 resolvers:
   current_date:

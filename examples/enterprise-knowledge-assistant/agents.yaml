@@ -26,17 +26,13 @@ mcps:
     url: "https://mcp.context7.com/mcp"
 
 
+# Descriptions live with the code: each tool's docstring and Annotated
+# parameters in plugins/tools/ are what the model reads.
 tools:
 
   generate_decision_matrix:
-    description: >
-      Generate a structured comparison matrix between technologies using
-      repository analysis and official documentation.
 
   build_learning_plan:
-    description: >
-      Build a personalized learning roadmap from the collected research
-      findings.
 
 resolvers:
 

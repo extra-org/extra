@@ -1,12 +1,19 @@
-def block_card(input: dict) -> str:
-    """Block a card and order a replacement.
+from typing import Annotated
 
-    Local tools take one dict and return a string. The dict is whatever the
-    model decided to pass, so treat every key as untrusted and missing.
+
+def block_card(
+    last_four: Annotated[str, "The last four digits of the card to block, e.g. '4821'."],
+) -> str:
+    """Block a bank card and order a replacement.
+
+    Use when the customer reports a card lost or stolen, or asks to block it.
+    Needs the last four digits of the card.
     """
-    last_four = str(input.get("last_four") or "").strip()
+    # The docstring and the Annotated text above are what the model reads. The
+    # value is still whatever the model decided to pass, so check it.
+    last_four = last_four.strip()
     if not last_four.isdigit() or len(last_four) != 4:
-        return "Need the last four digits of the card, e.g. {'last_four': '4821'}."
+        return "Need exactly the last four digits of the card, e.g. '4821'."
 
     # A real implementation would call the card system here.
     return (

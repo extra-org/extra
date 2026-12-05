@@ -1,17 +1,19 @@
-"""Offline check that every tool parameter tells the LLM what it means.
+"""Offline check that every tool tells the LLM what it does and what to pass.
 
-A tool's parameters reach the model as its input schema. Parameter types come
-from the signature; descriptions come from ``Annotated`` metadata, which the
-engine's ``StructuredTool.from_function`` already copies into that schema:
+The tool's Python file is the source of truth for what the model sees (#114):
 
-    def get_customer(customer_code: Annotated[str, "The unique customer code."]) -> str:
+- the function's **docstring** is the tool description;
+- each parameter's ``Annotated[T, "..."]`` string is its description, which
+  ``StructuredTool.from_function`` copies into the tool's input schema.
 
-A parameter without one leaves the model to guess what value to pass. This
-module reports such parameters so ``agentctl validate`` can surface them.
+    def get_customer(
+        customer_code: Annotated[str, "The unique customer code."],
+    ) -> str:
+        '''Look up a customer by code. Use when the user names a customer.'''
 
-This is the first step of issue #114. Missing descriptions are reported as
-warnings, not errors: existing tools (including every shipped example) have
-none yet, and failing validation would break them all at once.
+``agentctl validate`` fails on a tool whose description or any parameter
+description is missing or blank, so the problem is found before the tool is
+ever called. Problems are grouped per tool, one error per tool.
 
 Detection is purely static, like ``plugin_stubs``: tool files are parsed
 (``ast``), never executed. Anything the scan cannot positively identify — a
@@ -26,15 +28,31 @@ names they are written with (see ``_is_runtime_injected``).
 from __future__ import annotations
 
 import ast
+from dataclasses import dataclass
 from pathlib import Path
 
 from agent_engine.core.plugin_stubs import find_function
 from agent_engine.core.spec import AgentSpec, GraphNode, SystemSpec
 
+_FunctionDef = ast.FunctionDef | ast.AsyncFunctionDef
 
-def scan_tool_param_descriptions(spec: SystemSpec, base_dir: Path) -> list[str]:
-    """Return one warning per tool parameter with a missing or blank description."""
-    warnings: list[str] = []
+
+@dataclass(frozen=True)
+class ToolMetadataError:
+    """Everything wrong with one tool's LLM-facing metadata."""
+
+    tool_id: str
+    problems: tuple[str, ...]
+
+    def __str__(self) -> str:
+        lines = [f'Tool validation failed for "{self.tool_id}":']
+        lines.extend(f"    - {problem}" for problem in self.problems)
+        return "\n".join(lines)
+
+
+def validate_tool_metadata(spec: SystemSpec, base_dir: Path) -> list[ToolMetadataError]:
+    """Return one error per tool with a missing or blank description."""
+    errors: list[ToolMetadataError] = []
     seen: set[str] = set()
     for node in _walk(spec.graph):
         if not isinstance(node.node, AgentSpec):
@@ -44,8 +62,13 @@ def scan_tool_param_descriptions(spec: SystemSpec, base_dir: Path) -> list[str]:
                 continue
             seen.add(tool.id)
             path = base_dir / "plugins" / "tools" / f"{tool.id}.py"
-            warnings.extend(_check_tool(path, tool.id))
-    return warnings
+            fn = _find_tool_function(path, tool.id)
+            if fn is None:
+                continue
+            problems = _check_function(fn, tool.id)
+            if problems:
+                errors.append(ToolMetadataError(tool.id, tuple(problems)))
+    return errors
 
 
 def _walk(node: GraphNode) -> list[GraphNode]:
@@ -55,26 +78,38 @@ def _walk(node: GraphNode) -> list[GraphNode]:
     return nodes
 
 
-def _check_tool(path: Path, tool_id: str) -> list[str]:
+def _find_tool_function(path: Path, tool_id: str) -> _FunctionDef | None:
     if not path.is_file():
-        return []
+        return None
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (SyntaxError, UnicodeDecodeError, OSError):
-        return []
-    fn = find_function(tree, tool_id, None)
-    if fn is None:
-        return []
-    warnings: list[str] = []
+        return None
+    return find_function(tree, tool_id, None)
+
+
+def _check_function(fn: _FunctionDef, tool_id: str) -> list[str]:
+    problems: list[str] = []
+    docstring = ast.get_docstring(fn)
+    if docstring is None:
+        problems.append(
+            f"Tool description is missing. Add a docstring to {tool_id}() saying "
+            "what the tool does and when to use it."
+        )
+    elif not docstring.strip():
+        problems.append(f"Tool description is empty. Fill in the docstring of {tool_id}().")
     for arg in (*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs):
         if _is_runtime_injected(arg):
             continue
         description = _annotated_description(arg.annotation)
         if description is None:
-            warnings.append(f'tool "{tool_id}": parameter "{arg.arg}" is missing a description')
+            problems.append(
+                f'Parameter "{arg.arg}" is missing a description. '
+                f'Annotate it as {arg.arg}: Annotated[<type>, "<what to pass>"].'
+            )
         elif not description.strip():
-            warnings.append(f'tool "{tool_id}": parameter "{arg.arg}" has an empty description')
-    return warnings
+            problems.append(f'Parameter "{arg.arg}" has an empty description.')
+    return problems
 
 
 # LangChain drops these parameter names from every tool schema (``FILTERED_ARGS``).

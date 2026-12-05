@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent_engine.core.spec import AgentSpec, MCPSpec, OrchestratorSpec, SystemSpec
-from agent_engine.core.tool_metadata import scan_tool_param_descriptions
+from agent_engine.core.tool_metadata import validate_tool_metadata
 from agent_engine.core.validator import SystemSpecValidator
 from agent_engine.engine.langgraph.graph.traversal import collect_mcp_specs, render_graph, walk
 from agent_engine.generate.manifest import hook_plugin_refs
@@ -96,8 +96,9 @@ def validate_spec(path: str, *, register_roots: bool = True) -> ValidationResult
     # Local tool / resolver plugin files exist (file check only — no import).
     result.errors.extend(_check_plugin_files(spec, base_dir))
 
-    # Tool parameters the LLM gets no description for (static parse — no import).
-    result.warnings.extend(scan_tool_param_descriptions(spec, base_dir))
+    # Tool docstrings and parameter descriptions the LLM needs (static parse — no import).
+    result.errors.extend(str(e) for e in validate_tool_metadata(spec, base_dir))
+    result.warnings.extend(_deprecated_tool_descriptions(spec))
 
     # MCP url sanity (the parser already validates tool_tags/transport).
     mcps = collect_mcp_specs(spec.graph)
@@ -132,6 +133,17 @@ def _check_plugin_files(spec: SystemSpec, base_dir: Path) -> list[str]:
                 f'agent "{agent.id}": resolver plugin missing: plugins/resolvers/{agent.id}.py'
             )
     return errors
+
+
+def _deprecated_tool_descriptions(spec: SystemSpec) -> list[str]:
+    """Warn for each YAML tool ``description``; the docstring replaced it (#114)."""
+    return [
+        f"tools.{tool.id}.description is deprecated: the tool's docstring is its "
+        f"description. Move the text into the docstring of {tool.id}() in "
+        f"plugins/tools/{tool.id}.py and remove it from the YAML."
+        for tool in spec.tools
+        if tool.description.strip()
+    ]
 
 
 def format_validation_report(result: ValidationResult) -> str:

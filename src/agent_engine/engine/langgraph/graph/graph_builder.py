@@ -6,6 +6,7 @@ import inspect
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
@@ -15,7 +16,13 @@ from langgraph.graph.state import CompiledStateGraph
 
 from agent_engine.approvals.coordinator import ApprovalCoordinator
 from agent_engine.approvals.tool_execution_manager import ToolExecutionManager
-from agent_engine.core.spec import AgentSpec, BaseModelConfig, GraphNode, OrchestratorSpec
+from agent_engine.core.spec import (
+    AgentSpec,
+    BaseModelConfig,
+    GraphNode,
+    OrchestratorSpec,
+    ToolSpec,
+)
 from agent_engine.core.spec import ModelConfig as NodeModelConfig
 from agent_engine.engine.langgraph.checkpointing import CheckpointerHandle
 from agent_engine.engine.langgraph.execution.approval_resume import current_approval_resume
@@ -285,16 +292,13 @@ class GraphBuilder:
         server_by_tool: dict[str, str] = {}
         for tool_spec in spec.tools:
             function = self._tool_loader.load(tool_spec.id)
+            description = _tool_description(tool_spec, function)
             if inspect.iscoroutinefunction(function):
                 tools.append(
-                    StructuredTool.from_function(
-                        coroutine=function, description=tool_spec.description
-                    )
+                    StructuredTool.from_function(coroutine=function, description=description)
                 )
             else:
-                tools.append(
-                    StructuredTool.from_function(func=function, description=tool_spec.description)
-                )
+                tools.append(StructuredTool.from_function(func=function, description=description))
         for mcp in spec.mcps:
             server_tools = self._mcp_tools.get(mcp.id, [])
             tools.extend(server_tools)
@@ -302,3 +306,19 @@ class GraphBuilder:
                 mcp_names.add(server_tool.name)
                 server_by_tool[server_tool.name] = mcp.id
         return tools, mcp_names, server_by_tool
+
+
+def _tool_description(tool_spec: ToolSpec, function: Callable[..., Any]) -> str:
+    """The description the model sees: the function's docstring (#114).
+
+    The YAML ``description`` is deprecated and only used when the function has
+    no docstring, so a project that skipped ``agentctl validate`` still builds.
+    """
+    description = (inspect.getdoc(function) or "").strip() or tool_spec.description.strip()
+    if not description:
+        raise ValueError(
+            f'Tool "{tool_spec.id}" has no description: add a docstring to '
+            f"{tool_spec.id}() in plugins/tools/{tool_spec.id}.py saying what the tool "
+            "does and when to use it."
+        )
+    return description

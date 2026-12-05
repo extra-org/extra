@@ -64,10 +64,11 @@ Most of this system is routing and factual lookups, not creative writing — a f
 ```yaml agents.yml
 tools:
   get_order_status:
-    description: "Get the current status and tracking info for an order by order ID."
 ```
 
 We declare this before any agent, because an agent is about to reference it by id — Extra needs `get_order_status` to already exist in this list, or the reference fails validation. Tools and MCP servers get declared first; the agents that use them come later.
+
+There's no description here on purpose. What the model reads about a tool lives next to its code, in the Python file you'll write in Step 10.
 
 ---
 
@@ -186,12 +187,17 @@ plugins/
 
   <Accordion title="plugins/tools/get_order_status.py — your tool, unimplemented">
     ```python plugins/tools/get_order_status.py
-    def get_order_status(input: dict) -> str:
-        """Get the current status and tracking info for an order by order ID."""
+    from typing import Annotated
+
+
+    def get_order_status(
+        value: Annotated[str, "TODO: describe the value the model should pass."],
+    ) -> str:
+        """TODO: say what this tool does and when the model should use it."""
         raise NotImplementedError
     ```
 
-    `input` is a dict of whatever arguments the model passes when it calls this tool, and the return value is a plain string the model reads back. `raise NotImplementedError` is a deliberate placeholder, not a bug — it doesn't stop `generate` or `validate` from succeeding. If the model calls this before you replace the body, you get a loud, clear failure instead of silent wrong behavior. Step 10 replaces this with real code.
+    Everything the model learns about this tool comes from this file: the docstring is the tool's description, and each parameter's `Annotated` text tells the model what to pass. The return value is what the model reads back. `raise NotImplementedError` is a deliberate placeholder, not a bug: `validate` reports the tool as not implemented until you replace the body, so a forgotten stub never reaches a user. Step 10 replaces the placeholder parameter, the TODO descriptions and the body.
   </Accordion>
 
   <Accordion title="plugins/access.py — generated because vip_agent is protected">
@@ -275,18 +281,25 @@ Notice `orders_agent` and `catalog_agent` are both told to defer to their tool's
 
 ## Step 10 — Implement the tool
 
-Real stores don't expose their order database as a public API, so we simulate one with an in-memory lookup — in production, swap this for your real database or order-service call. Remember the actual signature from Step 7: one `input` dict in, a string back out.
+Real stores don't expose their order database as a public API, so we simulate one with an in-memory lookup — in production, swap this for your real database or order-service call. Replace the stub from Step 7 completely: a real, typed parameter with a description, a docstring written for the model, and a string back out.
 
 ```python plugins/tools/get_order_status.py
+from typing import Annotated
+
 _ORDERS = {
     "ord-1001": {"status": "delivered", "tracking": None},
     "ord-1002": {"status": "shipped", "tracking": "1Z999AA10123456784"},
 }
 
-def get_order_status(input: dict) -> str:
-    """Get the current status and tracking info for an order by order ID."""
-    order_id = input["order_id"]
-    order = _ORDERS.get(order_id)
+
+def get_order_status(
+    order_id: Annotated[str, "The order ID from the confirmation email, e.g. ord-1002."],
+) -> str:
+    """Get the current status and tracking info for an order.
+
+    Use whenever the customer asks where an order is or when it will arrive.
+    """
+    order = _ORDERS.get(order_id.strip().lower())
     if order is None:
         return f"No order found with ID '{order_id}'."
     if order["tracking"]:
@@ -308,7 +321,7 @@ docker run --rm \
   validate agents.yml
 ```
 
-Fully offline. It checks the YAML shape, that every tool/MCP id an agent references is actually declared, that all five prompt files exist on disk, and that `plugins/access.py` is importable since a protected node exists. Exits non-zero with a specific error location if anything's wrong.
+Fully offline. It checks the YAML shape, that every tool/MCP id an agent references is actually declared, that all five prompt files exist on disk, that `plugins/access.py` is importable since a protected node exists, and that `get_order_status` has a docstring and a description for every parameter. Exits non-zero with a specific error location if anything's wrong.
 
 ---
 

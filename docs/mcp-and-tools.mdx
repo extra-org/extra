@@ -105,18 +105,13 @@ To add auth headers to outgoing MCP requests, use a `before_mcp_request` hook. T
 
 ## Python tools
 
-Declare a tool with a description. That description is what the LLM uses to decide whether to call it.
+A tool is a Python function the LLM can call. Declare it by id in YAML, and describe it in code, next to its implementation: the function's **docstring** tells the model what the tool does and when to use it, and each parameter's **`Annotated`** text tells it what value to pass.
 
 ```yaml
 tools:
   get_order_status:
-    description: "Get the current status and tracking info for an order. Requires an order ID."
-
   create_return:
-    description: "Open a return request for a delivered order. Requires order ID and reason."
-
   send_notification:
-    description: "Send an email or SMS notification to the customer."
 ```
 
 Agents declare which tools they have access to:
@@ -134,13 +129,20 @@ An agent can only call tools it explicitly declares. The engine enforces this �
 
 ### Implementing a tool
 
-Run `generate` (see [Quickstart](/docs/quickstart)) to create stubs. Then fill in the logic:
+Run `generate` (see [Quickstart](/docs/quickstart)) to create stubs. Then fill in the logic and the descriptions:
 
 ```python
 # plugins/tools/get_order_status.py
+from typing import Annotated
 
-def get_order_status(order_id: str) -> dict:
-    """Get the current status and tracking info for an order. Requires an order ID."""
+
+def get_order_status(
+    order_id: Annotated[str, "The order ID from the confirmation email, e.g. ORD-1042"],
+) -> dict:
+    """Get the current status and tracking info for an order.
+
+    Use when the customer asks where their order is or when it will arrive.
+    """
     # your business logic here
     return {
         "status": "shipped",
@@ -149,21 +151,25 @@ def get_order_status(order_id: str) -> dict:
     }
 ```
 
-The engine wraps the function automatically. The tool description the LLM sees comes from the YAML `description`; the docstring is for developers and is not sent to the model.
+The engine wraps the function as a tool automatically. What the model receives comes from this file:
 
-Describe each parameter with `Annotated` so the LLM knows what value to pass. The description is included in the tool's input schema:
+- **Tool description:** the docstring. It is sent to the model as written, so write it for the model and keep implementation notes in comments.
+- **Parameters:** the signature. Each parameter's type and its `Annotated` string become its entry in the tool's input schema.
 
-```python
-from typing import Annotated
+`agentctl validate` fails when a tool has no docstring, or a blank one, and when a parameter has no description, or a blank one. Every problem with a tool is listed together:
 
-
-def get_order_status(
-    order_id: Annotated[str, "The order ID from the confirmation email, e.g. ORD-1042"],
-) -> dict:
-    ...
+```text
+Validation failed:
+  ✗ Tool validation failed for "get_order_status":
+    - Tool description is missing. Add a docstring to get_order_status() saying what the tool does and when to use it.
+    - Parameter "order_id" is missing a description. Annotate it as order_id: Annotated[<type>, "<what to pass>"].
 ```
 
-`agentctl validate` warns about any tool parameter without a description, or with a blank one. It does not fail validation yet. Parameters LangChain fills in at runtime, such as `config: RunnableConfig` or `InjectedToolArg` annotations, are never sent to the model and are not checked.
+Parameters LangChain fills in at runtime, such as `config: RunnableConfig` or `InjectedToolArg` annotations, are never sent to the model and are not checked.
+
+<Note>
+  A `description` on a tool in YAML is deprecated. The engine uses it only when the function has no docstring, and `agentctl validate` warns while it is set. Move the text into the docstring and remove it from the YAML.
+</Note>
 
 <Tip>
   Write clear descriptions and typed parameters. The LLM reads both when deciding how to call a tool. Vague descriptions lead to wrong or missed tool calls.
@@ -174,10 +180,14 @@ def get_order_status(
 A tool that reaches your own API should act as the person who asked, so your API applies their permissions. The credential the request arrived with is on the run context — not a parameter, since anything in the signature becomes part of the schema the LLM sees:
 
 ```python
+from typing import Annotated
+
 from agent_engine.runtime.hooks import current_run_context
 
-def get_order_status(order_id: str) -> dict:
-    """Get the current status and tracking info for an order. Requires an order ID."""
+def get_order_status(
+    order_id: Annotated[str, "The order ID from the confirmation email, e.g. ORD-1042"],
+) -> dict:
+    """Get the current status and tracking info for an order."""
     ctx = current_run_context.get()
     auth = ctx.auth_context if ctx else None
     if auth is None or not auth.inbound_access_token:

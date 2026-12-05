@@ -45,8 +45,7 @@ mcps:
     url: "https://company.com/mcp/flights"
 
 tools:
-  book_flight:
-    description: "Search and book a flight given origin, destination and travel date"
+  book_flight:      # described by its docstring in plugins/tools/book_flight.py
 
 resolvers:
   current_date:
@@ -83,7 +82,7 @@ graph:
 | `system`        | yes      | Human-readable system metadata. |
 | `defaults`      | no       | System-wide defaults, currently `defaults.model`. |
 | `mcps`          | no       | URL-based MCP server declarations keyed by id. |
-| `tools`         | no       | Python plugin tools exposed to LLM agents. |
+| `tools`         | no       | Python plugin tools exposed to LLM agents. The function's docstring and `Annotated` parameters describe each tool; `tools.<id>.description` is deprecated. |
 | `resolvers`     | no       | Deterministic prompt-variable resolvers. |
 | `orchestrators` | no       | Router nodes. |
 | `agents`        | no       | Executor nodes. |

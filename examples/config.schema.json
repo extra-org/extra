@@ -56,16 +56,15 @@
     },
     "tools": {
       "type": "object",
-      "description": "Declarations of tools. A tool is a Python function the LLM may call at runtime. Each key is the tool id; the implementation lives in plugins/tools/{id}.py. Run `agentctl generate` to create stubs.",
+      "description": "Declarations of tools. A tool is a Python function the LLM may call at runtime. Each key is the tool id; the implementation lives in plugins/tools/{id}.py. Run `agentctl generate` to create stubs. The function's docstring is the tool description the LLM sees, and each parameter is described with Annotated[type, \"...\"]; `agentctl validate` fails when either is missing.",
       "additionalProperties": {
-        "type": "object",
-        "required": ["description"],
+        "type": ["object", "null"],
         "additionalProperties": false,
         "properties": {
           "description": {
             "type": "string",
-            "description": "What this tool does. Shown to the LLM so it can decide when to call it.",
-            "minLength": 1
+            "description": "Deprecated: write the description as the tool function's docstring instead. Used only when the function has no docstring; `agentctl validate` warns when it is set.",
+            "deprecated": true
           }
         }
       }
