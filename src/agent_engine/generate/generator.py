@@ -224,11 +224,30 @@ def _collect(
     )
 
 
+_TOOL_DESCRIPTION_TODO = "TODO: say what this tool does and when the model should use it."
+_PARAM_DESCRIPTION_TODO = "TODO: describe the value the model should pass."
+
+
 def _tool_stub(tool_id: str, description: str) -> str:
+    """A tool stub in the shape ``agentctl validate`` expects (#114).
+
+    The docstring is the description the model sees and every parameter carries
+    an ``Annotated`` description. The deprecated YAML ``description``, if any,
+    seeds the docstring.
+    """
+    docstring = description.strip() or _TOOL_DESCRIPTION_TODO
+    docstring = docstring.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+    if docstring.endswith('"'):  # keep it from merging into the closing quotes
+        docstring += " "
     return (
-        f"def {tool_id}(input: dict) -> str:\n"
-        f'    """{description}"""\n'
-        f"    raise NotImplementedError\n"
+        "from typing import Annotated\n"
+        "\n"
+        "\n"
+        f"def {tool_id}(\n"
+        f'    value: Annotated[str, "{_PARAM_DESCRIPTION_TODO}"],\n'
+        ") -> str:\n"
+        f'    """{docstring}"""\n'
+        "    raise NotImplementedError\n"
     )
 
 

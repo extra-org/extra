@@ -15,8 +15,7 @@ execution:
   allow_duplicate_tool_calls: false
 
 tools:
-  write_demo_message:
-    description: "Print a harmless message and increment the demo execution counter."
+  write_demo_message:  # described by its docstring in plugins/tools/write_demo_message.py
 
 orchestrators:
   demo_router:

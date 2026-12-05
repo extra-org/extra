@@ -661,7 +661,7 @@ class YAMLParser(Parser):
             defaults=defaults,
             graph=graph,
             tools=tuple(
-                ToolSpec(id=tool_id, description=raw.get("description", ""))
+                ToolSpec(id=tool_id, description=(raw or {}).get("description", ""))
                 for tool_id, raw in tools.items()
             ),
             hooks=_build_hooks(data.get("hooks")),
@@ -722,7 +722,7 @@ class YAMLParser(Parser):
                     extra_default=(raw.get("prompts") or {}).get("extra_default", True),
                 ),
                 tools=tuple(
-                    ToolSpec(id=ref, description=tools[ref].get("description", ""))
+                    ToolSpec(id=ref, description=(tools[ref] or {}).get("description", ""))
                     for ref in raw.get("tools", [])
                 ),
                 mcps=tuple(_build_mcp_spec(ref, mcps[ref]) for ref in raw.get("mcps", [])),

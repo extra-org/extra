@@ -24,6 +24,9 @@ invocation, or tool tracing. Primary task:
 - MCP clients are created once and shared; never per request.
 - Per-request data flows via `ExecutionContext` / `ctx`.
 - Prompt text is not a security boundary.
+- A local tool's file is the source of truth for what the model sees: the
+  docstring is the tool description and `Annotated[T, "..."]` describes each
+  parameter (ADR 0012). The YAML `description` is deprecated.
 - Secrets never live in YAML; they are redacted in traces.
 
 ## Implementation rules
@@ -50,3 +53,5 @@ invocation, or tool tracing. Primary task:
 - Treating resolvers as tools or tools as resolvers.
 - Skipping trace redaction.
 - Relying on prompt wording for enforcement.
+- Putting developer notes in a tool docstring — it is sent to the model; use
+  comments.

@@ -34,5 +34,6 @@ finishing, Expected final report.**
 | PR 148 | [Atomic run leg accounting contract](pr-0148-run-leg-accounting-contract.md) | issue 140 review follow-up |
 | PR 148 | [Controls while sending is paused](pr-0148-paused-channel-controls.md) | WhatsApp composition review follow-up |
 | Issue 151 | [Protected root access](issue-0151-protected-root-access.md) | 0006 security follow-up |
+| Issue 114 | [Tool descriptions in code](issue-0114-tool-descriptions-in-code.md) | 0007; PRs 156, 157 |
 
 Before starting any task, read `AGENTS.md` and the skill(s) the task lists.

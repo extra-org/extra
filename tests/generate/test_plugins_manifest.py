@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import tomllib
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from agent_engine.core.spec import (
     SystemSpec,
     ToolSpec,
 )
+from agent_engine.core.tool_metadata import validate_tool_metadata
 from agent_engine.generate.generator import Generator
 from agent_engine.generate.manifest import (
     MANIFEST_NAME,
@@ -405,3 +407,46 @@ def test_generated_hook_ref_is_importable(tmp_path: Path, monkeypatch: pytest.Mo
     module = importlib.import_module(module_path)
 
     assert hasattr(module, class_name)
+
+
+# -- tool stub shape (#114) -----------------------------------------------------
+
+
+def _generate_tool(tmp_path: Path, description: str) -> Path:
+    tool = ToolSpec("lookup", description)
+    agent = AgentSpec(id="a", name="a", description="a", model=_MODEL, tools=(tool,))
+    spec = SystemSpec(
+        meta=SystemMeta(name="gen-test"),
+        defaults=None,
+        graph=GraphNode(node=agent),
+        tools=(tool,),
+    )
+    Generator().generate(spec, tmp_path)
+    return tmp_path / "plugins" / "tools" / "lookup.py"
+
+
+def _spec_for(tool_id: str) -> SystemSpec:
+    agent = AgentSpec(
+        id="a", name="a", description="a", model=_MODEL, tools=(ToolSpec(tool_id, ""),)
+    )
+    return SystemSpec(meta=SystemMeta(name="gen-test"), defaults=None, graph=GraphNode(node=agent))
+
+
+def test_tool_stub_has_the_metadata_validate_requires(tmp_path: Path) -> None:
+    """The stub fails validation only because it is unimplemented, never for metadata."""
+    stub = _generate_tool(tmp_path, "")
+    source = stub.read_text(encoding="utf-8")
+
+    assert "value: Annotated[str, " in source
+    assert '"""TODO: say what this tool does and when the model should use it."""' in source
+    assert "raise NotImplementedError" in source
+    assert validate_tool_metadata(_spec_for("lookup"), tmp_path) == []
+
+
+def test_tool_stub_seeds_docstring_from_deprecated_yaml_description(tmp_path: Path) -> None:
+    stub = _generate_tool(tmp_path, 'Look up "things" with C:\\paths and """quotes"""\n')
+
+    fn = ast.parse(stub.read_text(encoding="utf-8")).body[-1]
+    assert isinstance(fn, ast.FunctionDef)
+    # The trailing space keeps the final quote from merging into the closing quotes.
+    assert ast.get_docstring(fn) == 'Look up "things" with C:\\paths and """quotes""" '

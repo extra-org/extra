@@ -1,23 +1,32 @@
-def generate_decision_matrix(input: dict) -> str:
-    """Generate a structured comparison matrix between technologies using
-    repository analysis and official documentation.
+from typing import Annotated
 
-    Expects ``options`` (list of technology names) and optionally
-    ``criteria`` (list of comparison dimensions) and ``scores`` (mapping of
-    "option/criterion" to a short note). Returns a markdown table the
-    comparison agent can present or refine.
+_DEFAULT_CRITERIA = ["Maturity", "Ecosystem", "Learning curve", "Performance"]
+
+
+def generate_decision_matrix(
+    options: Annotated[list[str], "The technologies to compare, e.g. ['Kafka', 'RabbitMQ']."],
+    criteria: Annotated[
+        list[str] | None,
+        "Dimensions to compare them on. Defaults to maturity, ecosystem, learning "
+        "curve and performance.",
+    ] = None,
+    scores: Annotated[
+        dict[str, str] | None,
+        "Short findings per cell, keyed 'option/criterion', e.g. "
+        "{'Kafka/Maturity': 'Very mature'}. Missing cells show n/a.",
+    ] = None,
+) -> str:
+    """Build a markdown comparison table of technologies against criteria.
+
+    Use once the repository analysis and official documentation have been
+    gathered, to present the comparison side by side.
     """
-    options = [str(o) for o in input.get("options") or []]
+    options = [str(o).strip() for o in options if str(o).strip()]
     if not options:
-        return "No options provided. Call with {'options': [...], 'criteria': [...]}."
+        return "No options provided. Call again with the technologies to compare."
 
-    criteria = [str(c) for c in input.get("criteria") or []] or [
-        "Maturity",
-        "Ecosystem",
-        "Learning curve",
-        "Performance",
-    ]
-    scores: dict = input.get("scores") or {}
+    rows_criteria = [str(c) for c in criteria or []] or _DEFAULT_CRITERIA
+    cells = scores or {}
 
     header = "| Criterion | " + " | ".join(options) + " |"
     separator = "| --- " * (len(options) + 1) + "|"
@@ -25,8 +34,8 @@ def generate_decision_matrix(input: dict) -> str:
         "| "
         + criterion
         + " | "
-        + " | ".join(str(scores.get(f"{option}/{criterion}", "n/a")) for option in options)
+        + " | ".join(str(cells.get(f"{option}/{criterion}", "n/a")) for option in options)
         + " |"
-        for criterion in criteria
+        for criterion in rows_criteria
     ]
     return "\n".join([header, separator, *rows])

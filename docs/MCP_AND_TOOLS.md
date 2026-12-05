@@ -109,14 +109,18 @@ Behavior and guarantees:
 
 ## Python Plugin Tools
 
-Tools are Python plugin methods exposed to the LLM at runtime. Each tool is
-declared with a description in YAML and implemented as a callable in
-`plugins/tools/{tool_id}.py`:
+Tools are Python plugin functions exposed to the LLM at runtime. Each tool is
+declared by id in YAML and implemented as a callable in
+`plugins/tools/{tool_id}.py`. The implementation file is the source of truth
+for what the LLM sees (issue #114):
+
+- the function's **docstring** is the tool description;
+- each parameter's **`Annotated[T, "..."]`** string is its description in the
+  tool's input schema.
 
 ```yaml
 tools:
   book_flight:
-    description: "Search and book a flight given origin, destination and travel date"
 
 agents:
   domestic_flights_agent:
@@ -127,15 +131,6 @@ agents:
 Plugin file (`plugins/tools/book_flight.py`):
 
 ```python
-def book_flight() -> str:
-    """Search and book a flight given origin, destination and travel date."""
-    raise NotImplementedError
-```
-
-Describe each parameter with `Annotated` so the LLM knows what value to pass.
-The description is included in the tool's input schema:
-
-```python
 from typing import Annotated
 
 
@@ -144,13 +139,26 @@ def book_flight(
     destination: Annotated[str, "IATA code of the arrival airport"],
     date: Annotated[str, "Travel date as YYYY-MM-DD"],
 ) -> str:
+    """Search for and book a flight.
+
+    Use when the user wants to fly somewhere and has given the route and date.
+    """
     ...
 ```
 
-`agentctl validate` warns about any tool parameter without a description (or
-with a blank one). It does not fail validation yet.
-Parameters LangChain fills in at runtime, such as `config: RunnableConfig` or
-`InjectedToolArg` annotations, are never sent to the model and are not checked.
+The docstring is sent to the model as written; keep implementation notes in
+comments.
+
+`agentctl validate` fails when a tool's docstring is missing or blank, or when
+any parameter has no description or a blank one. Problems are reported per
+tool, as one error listing each problem. The check is static (`ast`): tool
+files are parsed, never imported. Parameters LangChain fills in at runtime,
+such as `config: RunnableConfig` or `InjectedToolArg` annotations, are never
+sent to the model and are not checked.
+
+The YAML `tools.<id>.description` field is **deprecated**. It is still parsed,
+`validate` warns while it is set, and the engine uses it only when the function
+has no docstring. It may be removed in a later major release.
 
 Run `agentctl generate` to create tool stubs. The engine loads each tool once at
 graph-build time and wraps it as a LangChain `StructuredTool`. At runtime, only

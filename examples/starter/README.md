@@ -76,7 +76,7 @@ its own children — the indentation in `graph:` *is* the permission model.
 | `agents.yaml` | the whole system: models, limits, tools, MCPs, resolvers, hooks, graph |
 | `prompts/<node>/system.md` | the live prompt for that node |
 | `prompts/<node>/orchestrator.md` | routing reference for humans; **not** loaded at runtime |
-| `plugins/tools/block_card.py` | a local tool: one dict in, one string out |
+| `plugins/tools/block_card.py` | a local tool: its docstring and `Annotated` parameters are what the model reads |
 | `plugins/resolvers/shared.py` | values injected into prompts as `{{name}}` |
 | `plugins/resolvers/<agent>.py` | per-agent resolver class; inherits the shared one |
 | `plugins/hooks/lifecycle.py` | one method per lifecycle point, each logging |
