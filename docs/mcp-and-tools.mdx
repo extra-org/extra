@@ -54,6 +54,23 @@ Each agent only sees the MCP tools from its own declared servers.
   MCP connections are created once at startup, not per request. If a server is unreachable, the engine logs a warning and continues — local tools still work.
 </Note>
 
+### Public zero-auth example
+
+To try remote MCP discovery without setting up a custom server or `before_mcp_request` credentials, you can point a test agent at a public, read-only Streamable HTTP server:
+
+```yaml
+mcps:
+  healthvietnam_mcp:
+    url: "https://healthvietnam.com/mcp"
+
+agents:
+  health_reference_agent:
+    description: "Looks up bilingual clinical reference guides and calculators."
+    mcps: [healthvietnam_mcp]
+```
+
+This endpoint requires no auth headers and exposes read-only educational medical/nutrition reference tools ([source & `SKILL.md` skills](https://github.com/healthvietnam/healthvietnam.com)). Responses are non-diagnostic — avoid sending personally identifiable health information.
+
 ### Tool tags
 
 If your MCP server groups tools into categories, you can limit which tools an agent sees:
